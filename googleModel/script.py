@@ -5,7 +5,15 @@ import time
 
 import cv2
 import numpy as np
+import torch
 from ultralytics import YOLO
+
+# Confirmado con hardware real 2026-10-19: el backend MKLDNN/oneDNN de esta
+# wheel genérica de torch (aarch64, no la build de NVIDIA para esta JetPack)
+# produce un segfault directo en _conv_forward al correr YOLO en la Jetson
+# Orin NX — reproducido incluso con una inferencia aislada, sin nada de
+# unitree_sdk2py/DDS en el proceso. Desactivarlo lo arregla por completo.
+torch.backends.mkldnn.enabled = False
 
 # Ruta absoluta al propio script, no al directorio de trabajo actual — así
 # "yolov8s-pose.pt" se encuentra sin importar desde dónde se invoque esto
