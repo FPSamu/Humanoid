@@ -1,10 +1,18 @@
 import argparse
 import math
+import os
 import time
 
 import cv2
 import numpy as np
 from ultralytics import YOLO
+
+# Ruta absoluta al propio script, no al directorio de trabajo actual — así
+# "yolov8s-pose.pt" se encuentra sin importar desde dónde se invoque esto
+# (systemd, cron, una terminal parada en ~, etc.). Si falta el archivo acá,
+# ultralytics intenta descargarlo de GitHub — y el robot no tiene internet.
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(SCRIPT_DIR, "yolov8s-pose.pt")
 
 # --- VARIABLES DE DISTANCIA (Adelante/Atras) ---
 UMBRAL_2M = 0.16
@@ -208,7 +216,7 @@ def main():
 
     backend = UnitreeBackend() if args.backend == "robot" else DryRunBackend()
 
-    model = YOLO("yolov8s-pose.pt")
+    model = YOLO(MODEL_PATH)
     if args.camera_backend == "videohub":
         cap = VideoHubSource()
     elif args.camera_backend == "realsense":
