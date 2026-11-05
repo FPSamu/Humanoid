@@ -79,6 +79,24 @@ class UnitreeBackend:
         # sin llegar a close(), el robot se detiene solo al segundo
         # siguiente en vez de seguir indefinidamente con el último comando.
 
+        # Secuencia de arranque del FSM — CONFIRMADA con hardware real
+        # 2026-11-05: sin esto, LocoClient acepta los comandos (código 0,
+        # sin error) pero el robot no se mueve. Hay que subir el FSM a mano,
+        # paso por paso, antes de que Move() tenga efecto físico:
+        #   1 (Damp) -> 4 (Lock Stand, el robot se para solo, es una
+        #   maniobra física real, toma varios segundos) -> 200 (modo de
+        #   locomoción, recién aquí responde Move()). Probado desde Zero
+        #   Torque Mode (arranque normal del robot, FSM 0) — NO probar desde
+        #   Debug Mode (brazos a 90°, L2+R2 en el control): en ese modo el
+        #   servicio de locomoción está apagado y toda llamada falla a nivel
+        #   de transporte (framework_error ~3102), no es un problema del FSM.
+        self.client.SetFsmId(1)
+        time.sleep(2)
+        self.client.SetFsmId(4)
+        time.sleep(8)
+        self.client.SetFsmId(200)
+        time.sleep(2)
+
     def move(self, vx, vy, vyaw):
         self.client.Move(vx, vy, vyaw)
 
