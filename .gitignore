@@ -23,6 +23,7 @@ Thumbs.db
 # Datos/grabaciones (banco de vídeo de la fase 1 en adelante — son pesados
 # y no son código, no tienen por qué vivir en git)
 recordings/
+recordings_debug*/
 data/
 *.mp4
 *.avi

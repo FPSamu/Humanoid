@@ -35,9 +35,10 @@ MARGEN_CENTRO = 0.10
 VX_ADELANTE = 0.25   # m/s
 VX_ATRAS = 0.15      # m/s, más lento hacia atrás: el robot no ve lo que tiene detrás
 VYAW_GIRO = 0.35      # rad/s
-# Signo asumido: +yaw = giro a la izquierda (convención habitual). Verificar
-# contra el SDK real en modo dryrun antes de correr esto en el robot — si
-# está al revés, el robot gira hacia el lado contrario al que debería.
+# Signo CONFIRMADO con hardware real 2026-11-05: la convención asumida
+# (+yaw = izquierda) estaba al revés — el robot giraba hacia el lado
+# contrario al que debía. Los signos de abajo (en la lógica de rotación)
+# ya están invertidos para compensarlo.
 
 # --- LÍMITES DE ACELERACIÓN (sección 05 del documento de arquitectura) ---
 DVX_MAX_ACCEL = 0.15     # m/s^2
@@ -201,6 +202,45 @@ class VideoHubSource:
         pass
 
 
+class RemoteHTTPSource:
+    """
+    Frames de una cámara servida por HTTP desde otra máquina (ver
+    camera_server.py) — para probar la hipótesis de una cámara externa
+    nivelada (en vez de la D435i, inclinada hacia abajo sin DOF de cuello)
+    sin tener todavía una cámara física montada al pecho del robot. Mismo
+    patrón de "pedir y recibir" por pull que VideoHubSource, pero por HTTP
+    en vez de DDS.
+    """
+
+    def __init__(self, url, timeout=2.0):
+        self.url = url
+        self.timeout = timeout
+
+    def read(self):
+        import urllib.request
+
+        try:
+            with urllib.request.urlopen(self.url, timeout=self.timeout) as resp:
+                data = resp.read()
+        except Exception:
+            return False, None
+        arr = np.frombuffer(data, dtype=np.uint8)
+        frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        return frame is not None, frame
+
+    def release(self):
+        pass
+
+
+def anotar_frame(frame, results, estado_distancia, estado_giro):
+    annotated = results[0].plot()
+    cv2.putText(annotated, f"Distancia: {estado_distancia}", (20, 80),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+    cv2.putText(annotated, f"Rotacion: {estado_giro}", (20, 110),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
+    return annotated
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -217,15 +257,29 @@ def main():
                               "solo con --camera-backend webcam. En Linux con varios "
                               "/dev/video* del mismo sensor, usar la ruta es más confiable.")
     parser.add_argument(
-        "--camera-backend", choices=["webcam", "realsense", "videohub"], default="webcam",
+        "--camera-backend", choices=["webcam", "realsense", "videohub", "http"], default="webcam",
         help="webcam (default): cv2.VideoCapture por índice, para probar en el Mac. "
              "realsense: D435i vía pyrealsense2 (sin confirmar en este robot). "
              "videohub: vía el servicio DDS del propio robot — la forma que "
-             "sí funciona en la PC2, confirmada con hardware real.",
+             "sí funciona en la PC2, confirmada con hardware real. "
+             "http: cámara remota servida por camera_server.py (ej. la webcam "
+             "del Mac), para probar con una cámara externa nivelada sin tener "
+             "una física montada al robot todavía — requiere --camera-url.",
+    )
+    parser.add_argument(
+        "--camera-url", default=None,
+        help="URL de la cámara remota (solo con --camera-backend http). "
+             "Ej: http://192.168.123.162:8765/frame.jpg",
     )
     parser.add_argument(
         "--no-display", action="store_true",
         help="No abrir ventana de video (para correr por ssh sin pantalla).",
+    )
+    parser.add_argument(
+        "--save-frames", default=None,
+        help="Directorio donde guardar capturas anotadas (cajas de YOLO + "
+             "estado) cada ~0.5s, para ver qué ve el robot cuando no hay "
+             "pantalla disponible (ej. corriendo por ssh). Ej: recordings/debug",
     )
     args = parser.parse_args()
 
@@ -247,12 +301,19 @@ def main():
         cap = VideoHubSource()
     elif args.camera_backend == "realsense":
         cap = RealSenseSource()
+    elif args.camera_backend == "http":
+        if not args.camera_url:
+            parser.error("--camera-backend http necesita --camera-url")
+        cap = RemoteHTTPSource(args.camera_url)
     else:
         cap = WebcamSource(args.camera)
 
     vx_actual, vyaw_actual = 0.0, 0.0
     tiempo_anterior = time.time()
     tiempo_ultima_deteccion = time.time()
+    tiempo_ultimo_guardado = 0.0
+    if args.save_frames:
+        os.makedirs(args.save_frames, exist_ok=True)
 
     try:
         while True:
@@ -295,10 +356,10 @@ def main():
 
                         if centro_persona_x < (0.5 - MARGEN_CENTRO):
                             estado_giro = "GIRANDO A LA IZQUIERDA"
-                            vyaw_objetivo = VYAW_GIRO
+                            vyaw_objetivo = -VYAW_GIRO
                         elif centro_persona_x > (0.5 + MARGEN_CENTRO):
                             estado_giro = "GIRANDO A LA DERECHA"
-                            vyaw_objetivo = -VYAW_GIRO
+                            vyaw_objetivo = VYAW_GIRO
                         else:
                             estado_giro = "CENTRADO"
 
@@ -317,13 +378,13 @@ def main():
             print(f"Motor Avance: {estado_distancia} | Motor Giro: {estado_giro} "
                   f"| vx={vx_actual:+.2f} vyaw={vyaw_actual:+.2f}")
 
+            if args.save_frames and (ahora - tiempo_ultimo_guardado) >= 0.5:
+                ruta = os.path.join(args.save_frames, f"frame_{int(ahora * 1000)}.jpg")
+                cv2.imwrite(ruta, anotar_frame(frame, results, estado_distancia, estado_giro))
+                tiempo_ultimo_guardado = ahora
+
             if not args.no_display:
-                annotated_frame = results[0].plot()
-                cv2.putText(annotated_frame, f"Distancia: {estado_distancia}", (20, 80),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-                cv2.putText(annotated_frame, f"Rotacion: {estado_giro}", (20, 110),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
-                cv2.imshow("Robot Tracking", annotated_frame)
+                cv2.imshow("Robot Tracking", anotar_frame(frame, results, estado_distancia, estado_giro))
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
     finally:
