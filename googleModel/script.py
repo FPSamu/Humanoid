@@ -32,7 +32,7 @@ MARGEN_DISTANCIA = 0.04
 MARGEN_CENTRO = 0.10
 
 # --- VELOCIDADES DE COMANDO ---
-VX_ADELANTE = 0.25   # m/s
+VX_ADELANTE = 0.4    # m/s
 VX_ATRAS = 0.15      # m/s, más lento hacia atrás: el robot no ve lo que tiene detrás
 VYAW_GIRO = 0.35      # rad/s
 # Signo CONFIRMADO con hardware real 2026-11-05: la convención asumida
@@ -41,7 +41,8 @@ VYAW_GIRO = 0.35      # rad/s
 # ya están invertidos para compensarlo.
 
 # --- LÍMITES DE ACELERACIÓN (sección 05 del documento de arquitectura) ---
-DVX_MAX_ACCEL = 0.15     # m/s^2
+DVX_MAX_ACCEL = 0.3      # m/s^2 — subido de 0.15: con eso llegar a VX_ADELANTE
+                         # tardaba casi un segundo completo, se sentía lento
 DVYAW_MAX_ACCEL = 0.3    # rad/s^2, valor de arranque, ajustar en pruebas
 
 # --- WATCHDOG: si no se ve a la persona, parar sin importar el último comando ---
@@ -319,6 +320,9 @@ def main():
         while True:
             success, frame = cap.read()
             if not success:
+                print("No se pudo leer un frame de la cámara — deteniendo. "
+                      "Si usas --camera-backend http, revisa que camera_server.py "
+                      "siga corriendo y que la IP/puerto en --camera-url sean correctos.")
                 break
 
             frame = cv2.flip(frame, 1)
