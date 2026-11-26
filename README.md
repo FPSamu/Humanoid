@@ -4,7 +4,7 @@ Real-time computer vision system that lets a **Unitree G1 humanoid robot** detec
  
 Built as a team project for ITESO's Professional Practicum (PAP) with Prof. Luis Rizo.
  
-▶️ **[Watch the demo](ADD_YOUR_LINKEDIN_POST_LINK_HERE)**
+▶️ **[Watch the demo](https://www.linkedin.com/feed/update/urn:li:activity:7524226138718601216/)**
  
 ---
  
