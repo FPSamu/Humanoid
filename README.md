@@ -90,6 +90,5 @@ python script.py --backend robot --iface eth0 --camera-backend http --camera-url
 ## Team
  
 - Samuel Pia Figueroa ([LinkedIn](https://www.linkedin.com/in/samupif) · [GitHub](https://github.com/FPSamu))
-- ADD_TEAMMATES_HERE
 Supervised by Prof. Luis Rizo, ITESO.
  
